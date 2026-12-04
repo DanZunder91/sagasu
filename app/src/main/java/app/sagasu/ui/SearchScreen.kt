@@ -1,22 +1,15 @@
 package app.sagasu.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -63,6 +56,7 @@ import app.sagasu.ScreenSignals
 import app.sagasu.data.AppIndex
 import app.sagasu.data.IconCache
 import app.sagasu.data.IndexedApp
+import app.sagasu.namepack.NamePackStatus
 import app.sagasu.search.Hit
 import app.sagasu.search.TermKind
 
@@ -72,6 +66,7 @@ private val Dim = Color.White.copy(alpha = 0.7f)
 fun SearchScreen(app: SagasuApp, signals: ScreenSignals) {
     val index by app.index.collectAsState()
     val settings by app.userStore.data.collectAsState()
+    val phoneSearch by app.namePack.status.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var editingKey by rememberSaveable { mutableStateOf<String?>(null) }
     var showHelp by rememberSaveable { mutableStateOf(false) }
@@ -83,10 +78,8 @@ fun SearchScreen(app: SagasuApp, signals: ScreenSignals) {
 
     val hits = remember(query, index) { index.search(app.engine, query) }
 
-    fun open(item: IndexedApp) {
-        if (!app.launch(item.entry)) {
-            Toast.makeText(context, "Could not open ${item.name}", Toast.LENGTH_SHORT).show()
-        }
+    fun edit(item: IndexedApp) {
+        editingKey = item.entry.key
     }
 
     LaunchedEffect(signals.resets) {
@@ -105,8 +98,6 @@ fun SearchScreen(app: SagasuApp, signals: ScreenSignals) {
     LaunchedEffect(query) { listState.scrollToItem(0) }
 
     BackHandler(enabled = query.isNotEmpty()) { query = "" }
-    // As the home screen there is nothing to go back to.
-    BackHandler(enabled = query.isEmpty() && signals.isHome) {}
 
     Box(
         Modifier
@@ -117,19 +108,26 @@ fun SearchScreen(app: SagasuApp, signals: ScreenSignals) {
             SearchBar(
                 query = query,
                 onQueryChange = { query = it },
-                onGo = { hits.firstOrNull()?.let { open(it.item) } },
+                onGo = { hits.firstOrNull()?.let { edit(it.item) } },
                 focusRequester = focusRequester,
             ) {
                 MainMenu(
                     autoKeyboard = settings.autoKeyboard,
                     onAutoKeyboard = app.userStore::setAutoKeyboard,
+                    phoneSearch = phoneSearch,
+                    onAddToPhoneSearch = { app.namePack.add(context) },
+                    onRemoveFromPhoneSearch = { app.namePack.remove(context) },
                     onHelp = { showHelp = true },
                 )
             }
             if (query.isBlank()) {
-                BrowseList(index, icons, listState, onOpen = ::open, onEdit = { editingKey = it.entry.key })
+                BrowseList(index, icons, listState, onEdit = ::edit) {
+                    if (phoneSearch.needsCard()) {
+                        PhoneSearchCard(phoneSearch, onAdd = { app.namePack.add(context) }, onDismiss = app.namePack::dismiss)
+                    }
+                }
             } else {
-                ResultList(query, hits, icons, listState, onOpen = ::open, onEdit = { editingKey = it.entry.key })
+                ResultList(query, hits, icons, listState, onEdit = ::edit)
             }
         }
     }
@@ -205,8 +203,14 @@ private fun SearchBar(
 }
 
 @Composable
-private fun MainMenu(autoKeyboard: Boolean, onAutoKeyboard: (Boolean) -> Unit, onHelp: () -> Unit) {
-    val context = LocalContext.current
+private fun MainMenu(
+    autoKeyboard: Boolean,
+    onAutoKeyboard: (Boolean) -> Unit,
+    phoneSearch: NamePackStatus,
+    onAddToPhoneSearch: () -> Unit,
+    onRemoveFromPhoneSearch: () -> Unit,
+    onHelp: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }) {
@@ -214,12 +218,23 @@ private fun MainMenu(autoKeyboard: Boolean, onAutoKeyboard: (Boolean) -> Unit, o
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
-                text = { Text("Set as home screen") },
+                text = { Text(if (phoneSearch.installed) "Update phone search" else "Add names to phone search") },
+                enabled = !phoneSearch.working && (phoneSearch.installed || phoneSearch.wanted > 0),
                 onClick = {
                     open = false
-                    openHomeSettings(context)
+                    onAddToPhoneSearch()
                 },
             )
+            if (phoneSearch.installed) {
+                DropdownMenuItem(
+                    text = { Text("Remove from phone search") },
+                    enabled = !phoneSearch.working,
+                    onClick = {
+                        open = false
+                        onRemoveFromPhoneSearch()
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Open keyboard automatically") },
                 trailingIcon = { Checkbox(checked = autoKeyboard, onCheckedChange = null) },
@@ -241,14 +256,11 @@ private fun BrowseList(
     index: AppIndex,
     icons: IconCache,
     state: LazyListState,
-    onOpen: (IndexedApp) -> Unit,
     onEdit: (IndexedApp) -> Unit,
+    top: @Composable () -> Unit,
 ) {
-    val frequent = remember(index) { index.frequent(5) }
     LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
-        if (frequent.isNotEmpty()) {
-            item(key = "frequent") { FrequentRow(frequent, icons, onOpen, onEdit) }
-        }
+        item(key = "top") { top() }
         item(key = "header") {
             Text(
                 "All apps · ${index.alphabetical.size}",
@@ -258,7 +270,7 @@ private fun BrowseList(
             )
         }
         items(index.alphabetical, key = { it.entry.key }) { item ->
-            AppRow(item, icons, browseSubtitle(item), highlighted = false, onClick = { onOpen(item) }, onLongClick = { onEdit(item) })
+            AppRow(item, icons, browseSubtitle(item), highlighted = false, onClick = { onEdit(item) })
         }
     }
 }
@@ -269,12 +281,11 @@ private fun ResultList(
     hits: List<Hit<IndexedApp>>,
     icons: IconCache,
     state: LazyListState,
-    onOpen: (IndexedApp) -> Unit,
     onEdit: (IndexedApp) -> Unit,
 ) {
     if (hits.isEmpty()) {
         Text(
-            "No app matches “$query”.\nLong-press an app to give it a tag like “$query”.",
+            "No app matches “$query”.\nTap an app to give it a tag like “$query”.",
             color = Dim,
             modifier = Modifier.padding(24.dp),
         )
@@ -286,10 +297,9 @@ private fun ResultList(
                 hit.item,
                 icons,
                 matchSubtitle(hit),
-                // Enter / Go opens the first result: show which one.
+                // Enter / Go edits the first result: show which one.
                 highlighted = i == 0,
-                onClick = { onOpen(hit.item) },
-                onLongClick = { onEdit(hit.item) },
+                onClick = { onEdit(hit.item) },
             )
         }
     }
@@ -303,7 +313,6 @@ private fun AppRow(
     subtitle: String?,
     highlighted: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -312,7 +321,8 @@ private fun AppRow(
             .padding(horizontal = 8.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            // Tap or long-press: both rename and tag the app; Sagasu never opens apps.
+            .combinedClickable(onClick = onClick, onLongClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         AppIcon(item.entry, icons, 44.dp)
@@ -338,45 +348,6 @@ private fun AppRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun FrequentRow(
-    apps: List<IndexedApp>,
-    icons: IconCache,
-    onOpen: (IndexedApp) -> Unit,
-    onEdit: (IndexedApp) -> Unit,
-) {
-    Row(
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-    ) {
-        apps.forEach { item ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .combinedClickable(onClick = { onOpen(item) }, onLongClick = { onEdit(item) })
-                    .padding(vertical = 8.dp),
-            ) {
-                AppIcon(item.entry, icons, 52.dp)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    item.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-        }
-        repeat(5 - apps.size) { Spacer(Modifier.weight(1f)) }
-    }
-}
-
 /** Under each result: why it matched, when that isn't obvious from the name. */
 private fun matchSubtitle(hit: Hit<IndexedApp>): String? {
     val item = hit.item
@@ -399,15 +370,4 @@ private fun browseSubtitle(item: IndexedApp): String? = when {
     item.tags.isNotEmpty() -> item.tags.joinToString("  ") { "#$it" }
     item.customName != null -> item.entry.label
     else -> item.nameTerm.romaji
-}
-
-private fun openHomeSettings(context: Context) {
-    for (action in listOf(Settings.ACTION_HOME_SETTINGS, Settings.ACTION_SETTINGS)) {
-        try {
-            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
-        } catch (e: ActivityNotFoundException) {
-            // Try the next one.
-        }
-    }
 }

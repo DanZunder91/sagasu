@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,7 +34,7 @@ import app.sagasu.data.UserStore
 import app.sagasu.search.TermKind
 import app.sagasu.search.TextForms
 
-/** Long-press on an app: rename it and give it search tags. */
+/** Tap on an app: rename it and give it search tags. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditDialog(item: IndexedApp, app: SagasuApp, onDismiss: () -> Unit) {
@@ -46,6 +47,7 @@ fun EditDialog(item: IndexedApp, app: SagasuApp, onDismiss: () -> Unit) {
     val suggestions = remember(item) { suggestTags(item) }
         .filter { s -> tags.none { it.equals(s, ignoreCase = true) } }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val context = LocalContext.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -111,6 +113,8 @@ fun EditDialog(item: IndexedApp, app: SagasuApp, onDismiss: () -> Unit) {
             TextButton(onClick = {
                 app.userStore.setName(entry.key, name.takeIf { it.trim() != entry.label })
                 app.userStore.setTags(entry.key, tags)
+                // Put the new name into the phone's own search too.
+                app.namePack.updateAfterEdit(context)
                 onDismiss()
             }) { Text("Save") }
         },
@@ -143,13 +147,11 @@ fun HelpDialog(onDismiss: () -> Unit) {
 
                 • Apps are also found by their English name and their package name: 設定 → “settings”.
 
-                • Kanji names: long-press the app and add a tag, e.g. 天気予報 → “tenki”.
+                • Tap an app to rename it or add search tags. Kanji names need a tag, e.g. 天気予報 → “tenki”.
 
-                • Long-press also lets you rename an app.
+                • Press Enter (Go) to edit the first result.
 
-                • Press Enter (Go) to open the first result.
-
-                • Menu ⋮ → Set as home screen to use Sagasu as your launcher.
+                • Your names and tags also go into the phone's own search: Menu ⋮ → Add names to phone search. Sagasu adds a small “Sagasu names” helper app with an icon for each app you renamed or tagged, and keeps it up to date.
                 """.trimIndent(),
             )
         },

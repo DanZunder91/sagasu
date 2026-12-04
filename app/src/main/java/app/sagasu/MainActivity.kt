@@ -8,14 +8,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.sagasu.ui.SagasuTheme
 import app.sagasu.ui.SearchScreen
 
 /**
- * The search screen. Works three ways: opened from its icon like any app, as the home screen
- * (Menu > Set as home screen), or from the assist gesture where the phone offers it.
+ * The search screen, opened from its icon like any app. Tapping an app renames or tags it;
+ * Sagasu never opens other apps.
  */
 class MainActivity : ComponentActivity() {
 
@@ -27,7 +26,6 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        signals.isHome = intent.isHome()
         val app = application as SagasuApp
         setContent {
             SagasuTheme {
@@ -38,35 +36,33 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Home pressed while Sagasu is showing: start a fresh search.
-        signals.isHome = intent.isHome()
+        // Icon tapped again while Sagasu is showing: start a fresh search.
         signals.resets++
     }
 
     override fun onStart() {
         super.onStart()
-        (application as SagasuApp).repository.refresh()
+        val app = application as SagasuApp
+        app.repository.refresh()
+        app.namePack.visible = true
     }
 
     override fun onResume() {
         super.onResume()
         signals.resumes++
+        (application as SagasuApp).namePack.onResume()
     }
 
     override fun onStop() {
         super.onStop()
-        // Coming back after opening an app should show an empty search, not the last one.
+        (application as SagasuApp).namePack.visible = false
+        // Coming back later should show an empty search, not the last one.
         if (!isChangingConfigurations) signals.resets++
     }
-
-    private fun Intent?.isHome() = this?.hasCategory(Intent.CATEGORY_HOME) == true
 }
 
 /** Activity events the Compose screen reacts to. */
 class ScreenSignals {
-    /** Sagasu is the home screen: Back must not close it. */
-    var isHome by mutableStateOf(false)
-
     /** Bumped on every resume: focus the search field. */
     var resumes by mutableIntStateOf(0)
 

@@ -5,6 +5,9 @@ ranks the apps by the best match. The matching code is plain Kotlin with no Andr
 dependencies ([`search/`](../app/src/main/java/app/sagasu/search)), and is covered by unit tests
 ([`SearchEngineTest`](../app/src/test/java/app/sagasu/search/SearchEngineTest.kt)).
 
+This is Sagasu's own search box, which finds the app you want to rename or tag. The phone's own
+search knows only your names and tags: see [phone-search.md](phone-search.md).
+
 ## What is searched
 
 | Source | Example | Weight |
@@ -60,8 +63,7 @@ Words are split at spaces and punctuation, at camel case (`PhotoBook` → `Photo
 Latin letters meet Japanese (`モバイルWallet` → `モバイル`, `Wallet`).
 
 A match through romaji loses 5 points, through loose romaji 15. The best score of an app is
-multiplied by the weight of its source. Apps with the same score are listed most-used first, then
-alphabetically.
+multiplied by the weight of its source. Apps with the same score are listed alphabetically.
 
 ## Alphabetical order
 

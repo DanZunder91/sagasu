@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import app.sagasu.namepack.NamePack
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -75,13 +76,6 @@ class AppRepository(private val context: Context, scope: CoroutineScope) {
 
     fun activity(key: String): LauncherActivityInfo? = activities[key]
 
-    fun launch(entry: AppEntry): Boolean = try {
-        launcherApps.startMainActivity(entry.component, entry.user, null, null)
-        true
-    } catch (e: Exception) {
-        false
-    }
-
     fun openAppInfo(entry: AppEntry): Boolean = try {
         launcherApps.startAppDetailsActivity(entry.component, entry.user, null, null)
         true
@@ -100,7 +94,11 @@ class AppRepository(private val context: Context, scope: CoroutineScope) {
         val found = ArrayList<Pair<LauncherActivityInfo, UserHandle>>()
         for (user in userManager.userProfiles) {
             val list = runCatching { launcherApps.getActivityList(null, user) }.getOrNull().orEmpty()
-            for (info in list) if (info.componentName.packageName != self) found += info to user
+            for (info in list) {
+                // Sagasu itself and its helper app, whose icons stand for other apps.
+                val pkg = info.componentName.packageName
+                if (pkg != self && pkg != NamePack.PACKAGE) found += info to user
+            }
         }
 
         val locale = context.resources.configuration.locales[0].toLanguageTag()
