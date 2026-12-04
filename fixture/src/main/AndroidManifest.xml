@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fixed Japanese labels (no English translation), like many Japanese apps. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:icon="@android:drawable/sym_def_app_icon"
+        android:label="テスト">
+
+        <activity
+            android:name=".FixtureActivity"
+            android:exported="false" />
+
+        <activity-alias android:name=".Camera" android:exported="true"
+            android:label="カメラ" android:targetActivity=".FixtureActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".Supermarket" android:exported="true"
+            android:label="スーパーマーケット" android:targetActivity=".FixtureActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".HiraganaMemo" android:exported="true"
+            android:label="ひらがなメモ" android:targetActivity=".FixtureActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".WeatherForecast" android:exported="true"
+            android:label="天気予報" android:targetActivity=".FixtureActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".MobileWallet" android:exported="true"
+            android:label="モバイルWallet" android:targetActivity=".FixtureActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name=".TokyoNavi" android:exported="true"
+            android:label="東京ナビ" android:targetActivity=".FixtureActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>
